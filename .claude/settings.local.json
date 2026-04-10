@@ -4,7 +4,15 @@
       "Bash(git init:*)",
       "Bash(git remote add:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "WebFetch(domain:reporter.nih.gov)",
+      "WebSearch",
+      "Bash(npm list:*)",
+      "Bash(npm install:*)",
+      "Bash(node:*)",
+      "Bash(powershell:*)",
+      "Bash(gh repo:*)",
+      "Bash(git lfs:*)"
     ]
   }
 }

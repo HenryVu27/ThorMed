@@ -1,0 +1,188 @@
+% ISBI 2026 Conference Paper - 4 PAGES TOTAL
+% Optimized to fill exactly 4 pages
+
+\documentclass{article}
+\usepackage{spconf,amsmath,graphicx}
+\usepackage{cite}
+\usepackage{amsfonts,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{enumitem}
+\setlist{nosep, leftmargin=14pt}
+
+\title{Domain-Aligned Pretraining: Addressing Data Scarcity in Ultrasound Bladder Segmentation}
+
+\name{Henry Vu$^{1}$ \qquad Andrew Vu$^{2}$ \qquad Eric Chou, M.D.$^{3, 4}$ \qquad Gregory R. Thoreson, M.D.$^{3}$ \qquad Katherine G. Brown$^{5}$}
+\address{$^{1}$ Department of Computer Science, The University of Texas at Dallas, Richardson, TX, USA \\
+$^{2}$ Elmore Family School of Electrical and Computer Engineering, Purdue University, West Lafayette, IN, USA\\
+$^{3}$ Baylor University Medical Center, Dallas, TX, USA\\
+$^{4}$ Baylor Scott \& White All Saints Medical Center, Ft. Worth, TX, USA\\
+$^{5}$ Department of Bioengineering, The University of Texas at Dallas, Richardson, TX, USA}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+    Bladder volume estimation based on measurements from ultrasound image segmentation enables noninvasive monitoring but faces dual challenges: data scarcity and edge deployment constraints. We demonstrate that ultrasound-domain pretraining on anatomically similar structures addresses both simultaneously. We compare ImageNet initialization to two in-domain pretraining methods for the encoder: supervised segmentation and self-supervised learning (SSL) with SimSiam, both on a large dataset of thyroid/breast ultrasound images (US30K), followed by fine-tuning on bladder data across four encoders. We found that supervised US30K pretraining demonstrates superior robustness to aggressive 4-bit quantization, retaining 79--97\% of full-precision performance compared to ImageNet initialization (11--74\%), enabling deployment on portable devices. This quantization resilience represents a 7.0 fold improvement for EfficientNet-B0, transforming an unusable 10.88\% Dice model into a clinically viable 76.01\% Dice at 4-bit. At full FP32 precision, both US30K pretraining strategies outperform ImageNet initialization, with supervised pretraining achieving up to 95.99\% Dice and SSL pretraining improving over ImageNet initialization by 0.22--0.32\%.\end{abstract}
+
+\begin{keywords}
+bladder segmentation, ultrasound pretraining, quantization, edge deployment.
+\end{keywords}
+
+\section{Introduction}
+
+Bladder volume measurement is essential for urinary retention assessment, post-operative monitoring, and hemodynamic monitoring in intensive care settings. Urethral catheterization remains the gold standard but exposes patients to infection risk, motivating noninvasive ultrasound-based alternatives. Recent advances in deep learning-based medical image analysis have enabled automation of annotated measurements on ultrasound images, offering the potential for automated end-to-end monitoring devices. However, there are two barriers: the absence of public ultrasound bladder datasets and the impracticality of existing foundation models. Although general-purpose ultrasound foundation models like MedSAM \cite{ma2024segment}, SAMUS \cite{lin2024beyond}, and UltraSAM \cite{meyer2025ultrasam} offer potential transfer learning solutions, they are prohibitively large for edge deployment (typically $>$100M parameters) and empirical benchmarks show they underperform task-specific U-Net models \cite{nguyen2025necessity} on specialized anatomical targets. For resource-constrained clinical settings, neither the computational overhead nor the performance trade-off is acceptable.
+
+We address both challenges through domain-aligned pretraining on US30K \cite{lin2023samus}, pretraining U-Net encoders on anatomically similar thyroid and breast structures before fine-tuning on bladder data. This work contributes: \textbf{(1)} Showing that ultrasound-domain pretraining dramatically improves post-training quantization (PTQ) robustness for edge deployment: supervised pretraining on US30K retains 75.49--92.73\% Dice at aggressive 4-bit quantization across four encoders, compared to 10.88--70.88\% Dice for ImageNet initialization, enabling     deployment on portable devices. \textbf{(2)} Demonstrating that pretraining on anatomically similar ultrasound structures improves bladder segmentation despite US30K lacking bladder images, with both SSL and supervised pretraining outperforming ImageNet initialization.
+
+\section{Related Work}
+
+\textbf{Medical image segmentation:} U-Net \cite{ronneberger2015u} remains the standard for medical segmentation. Attention \cite{oktay2018attention} and transformer models \cite{chen2021transunet,hatamizadeh2021swin} can improve flexibility but typically add tens of millions of parameters and raise memory requirements, which is problematic for edge devices. With a limited ultrasound bladder dataset (N=486), such complexity also risks overfitting, so we favor canonical U-Net with domain pretraining and augmentation.
+
+
+\textbf{Transfer learning:} ImageNet pretraining helps in low-data regimes \cite{tajbakhsh2016convolutional,raghu2019transfusion} but suffers from domain shift. We test ultrasound-domain supervised pretraining and SimSiam SSL \cite{chen2021exploring} on US30K, asking whether cross-anatomy ultrasound features improve bladder segmentation despite the absence of bladder data in US30K.
+
+\textbf{Quantization for efficient deployment:} Quantization enables compact, integer-only inference on edge hardware; per-channel symmetric schemes are widely adopted \cite{jacob2018quantization}. INT8 post-training quantization (PTQ) is generally reliable, whereas INT4 often needs Quantization-Aware Training (QAT) or careful calibration \cite{gholami2021survey}. We study weight-only PTQ and whether in-domain supervised pretraining improves 4-bit robustness versus ImageNet or SSL initialization.
+
+\section{Methodology}
+
+\subsection{Dataset and Preprocessing}
+
+\textbf{Bladder dataset:} Our dataset comprises 486 ultrasound bladder images with binary segmentation masks annotated by sonographers. Images exhibit typical ultrasound artifacts including speckle noise, acoustic shadows, and variable contrast. We partition the dataset into 389 training images and 97 test images (80\%/20\% split). The training set undergoes 5-fold cross-validation for model selection and hyperparameter tuning, while the test set remains strictly held out for final evaluation to ensure unbiased performance assessment.
+
+
+\textbf{US30K pretraining corpus:} US30K \cite{lin2023samus} is a large-scale ultrasound collection containing seven datasets. We selected five datasets based on morphological similarity to bladder: TN3K \cite{refTN3K}, DDTI \cite{refDDTI}, TG3K \cite{refTG3K} for thyroid, and BUSI \cite{refBUSI}, UDIAT \cite{refUDIAT} for breast. These anatomies exhibit single contiguous hypoechoic regions with relatively simple convex boundaries, similar to bladder, in contrast to the complex multi-chamber cardiac structures or variable vascular geometries in the other US30K subsets. Our selected subset comprises 9,204 image-mask pairs (breast and thyroid only), split into 8,284 training images (90\%) and 920 validation images (10\%). Importantly, bladder images are not present in US30K, making this a test of domain-general ultrasound feature learning via anatomically aligned structures.
+
+\textbf{Preprocessing:} All images are resized to 256$\times$256 and normalized using ImageNet statistics with mean=[0.485, 0.456, 0.406] and std=[0.229, 0.224, 0.225]. We augment data with geometric transforms (flipping, rotation, shift-scale-rotate), intensity adjustments (brightness/contrast, CLAHE), and elastic deformations to prevent overfitting.
+
+\subsection{Network Architecture and US30K Pretraining}
+
+\textbf{Architectural design rationale:} We employ the canonical U-Net \cite{ronneberger2015u} without modern enhancements such as attention mechanisms, transformer blocks, dense connections, or deep supervision. Under dual constraints of edge deployment and limited training data, complex architectures with tens to hundreds of millions of parameters risk both overfitting and exceeding portable device memory budgets. The inductive bias of convolutional U-Net is suited for small-data regimes, and we hypothesize that encoder pretraining on US30K compensates for any representational limitations.
+
+Our U-Net implementation uses encoders pretrained with ImageNet weights and skip connections. We evaluate four encoder backbones spanning different architectural families and parameter counts: \textbf{ResNet18/34} \cite{he2016deep} (14.33M/24.44M params) use residual connections to enable deep feature hierarchies; \textbf{EfficientNet-B0} \cite{tan2019efficientnet} (6.25M params) employs compound scaling and inverted bottleneck blocks for parameter efficiency; \textbf{MobileNetV2} \cite{sandler2018mobilenetv2} (6.63M params) uses depthwise separable convolutions optimized for mobile deployment. Each encoder is tested under three initialization strategies representing different transfer learning paradigms: \textbf{(1) ImageNet-only:} Direct transfer from natural image classification. \textbf{(2) ImageNet→US30K-SSL:} ImageNet weights refined via SSL on US30K training set, learning view-invariant representations without labels. \textbf{(3) ImageNet→US30K-UNet:} ImageNet weights adapted through supervised segmentation training on US30K before transferring to bladder task, providing task-aligned features.
+
+\textbf{US30K pretraining protocols:} For supervised pretraining (ImageNet→US30K-UNet), we train the full U-Net on 8,284 thyroid/breast images for 100 epochs using AdamW optimizer ($\beta_1$=0.9, $\beta_2$=0.999, weight decay=$10^{-5}$, initial LR=$10^{-4}$, batch size 16) with ReduceLROnPlateau scheduling. For SSL pretraining (ImageNet→US30K-SSL), we use SimSiam \cite{chen2021exploring}, which learns view-invariant representations via stop-gradient Siamese architecture. Given image $x$, two augmented views are encoded and the symmetric loss maximizes cosine similarity:
+\begin{equation}
+\mathcal{L}_{\text{SimSiam}} = -\frac{1}{2}\left[\text{cos}(\mathbf{p}_1, \text{sg}(\mathbf{z}_2)) + \text{cos}(\mathbf{p}_2, \text{sg}(\mathbf{z}_1))\right]
+\end{equation}
+where $\text{sg}(\cdot)$ denotes stop-gradient. We train for 100 epochs using AdamW with the same hyperparameters.
+
+\textbf{Transfer strategy:} US30K pretraining transfers only encoder weights to bladder fine-tuning; decoders and segmentation heads are randomly initialized. This reflects that encoder features (speckle patterns, acoustic shadows, texture discrimination) generalize across ultrasound anatomies, while decoder boundary reconstruction is anatomy-specific and benefits from task-specific adaptation.
+
+\subsection{Fine-tuning Protocol}
+
+We employ two-stage fine-tuning: \textbf{Stage 1 (epochs 1-5)} freezes encoder weights to stabilize randomly initialized decoder, preventing catastrophic forgetting of pretrained features. \textbf{Stage 2 (epochs 6-60)} unfreezes encoders with differential learning rates (encoder LR=$10^{-5}$, decoder LR=$10^{-4}$) to preserve US30K features while enabling task-specific adaptation. We optimize a weighted combination of Dice loss (region overlap) and binary cross-entropy (pixel-wise):
+\begin{equation}
+\mathcal{L} = 0.4 \mathcal{L}_{\text{Dice}} + 0.6 \mathcal{L}_{\text{BCE}}
+\end{equation}
+We use AdamW with batch size 8, ReduceLROnPlateau, and aggressive augmentation. We report mean test set Dice across five folds.
+
+\subsection{Post-Training Quantization Protocol}
+
+To evaluate deployment viability on portable devices, we apply post-training quantization to compress trained models without retraining. We implement weight-only symmetric per-channel quantization for convolutional layers, quantizing weights while keeping activations in full precision.
+
+\textbf{Quantization method:} For each convolutional layer with output channels $C$, we compute per-channel scaling factors by dividing the maximum absolute weight value per channel by the quantization range: $s_c = \max(|W_c|) / (2^{b-1} - 1)$, where $b$ is the bit-width. Weights are quantized via $W_q = \text{round}(W / s_c)$ and dequantized to $W_d = W_q \cdot s_c$ for inference. We evaluate 8-bit and 4-bit quantization.
+
+\textbf{Evaluation protocol:} For each fold, we load the best checkpoint (selected via validation Dice), apply weight quantization in-place, and evaluate on the held-out test set without gradient updates.
+
+\section{Experimental Results}
+
+\subsection{Full-Precision Performance}
+\vspace{1mm}
+
+Table~\ref{tab:encoders} compares all four encoders across three pretraining strategies at FP32 precision on the held-out test set. US30K-UNet achieves strong performance across all encoders (95.82\%, 95.78\%, 95.99\%, 95.62\%), with improvements of -0.01 to 0.54\% over ImageNet baselines. Notably, SSL pretraining now outperforms ImageNet initialization for ResNet18, ResNet34, and MobileNetV2 by 0.22--0.32\%, demonstrating that domain-aligned pretraining benefits both supervised and self-supervised approaches, though supervised US30K pretraining remains optimal for MobileNetV2 achieving the highest Dice of 95.99\%. Figure~\ref{fig:dice_evolution} shows validation Dice evolution during training, where US30K pretraining methods converge faster and maintain consistently higher performance than ImageNet initialization throughout training, confirming the benefit of domain-aligned pretraining.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Encoder comparison across pretraining strategies. Mean test set Dice (\%) across 5 folds. Bold indicates best per encoder.}
+\label{tab:encoders}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Encoder} & \textbf{ImageNet} & \textbf{US30K-SSL} & \textbf{US30K-UNet} \\
+\midrule
+ResNet18 & 95.48 & 95.75 & \textbf{95.82} \\
+ResNet34 & 95.57 & \textbf{95.79} & 95.78 \\
+MobileNetV2 & 95.45 & 95.77 & \textbf{95.99} \\
+EfficientNet-B0 & 95.51 & 95.51 & \textbf{95.62} \\
+\bottomrule
+\end{tabular}
+\vspace{-3mm}
+\end{table}
+
+\subsection{Quantization Robustness}
+\vspace{1mm}
+
+To evaluate deployment viability on portable devices, we apply post-training quantization at 8-bit and 4-bit precision (Table~\ref{tab:quantization}). While all pretraining strategies achieve comparable FP32 performance (95.48--95.99\% Dice), quantization reveals dramatic differences in robustness.
+
+At 8-bit, all strategies maintain $<$1\% degradation. However, 4-bit quantization exposes divergent behavior: ImageNet initialization collapses catastrophically (ResNet18: 54.49\%; EfficientNet-B0: 10.88\%), while US30K-UNet retains 75.49--92.73\% across all encoders. This represents 79--97\% performance retention for US30K-UNet versus 11--74\% for ImageNet. EfficientNet-B0 shows the most dramatic contrast: 76.01\% (US30K-UNet) versus 10.88\% (ImageNet), a 7.0 fold improvement. SSL pretraining demonstrates comparable quantization resilience to supervised US30K pretraining for all encoders.
+
+\begin{table}[t]
+\centering
+\small
+\caption{Post-training quantization robustness. Mean test set Dice (\%) across 5 folds. Bold indicates best per encoder per precision.}
+\label{tab:quantization}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Encoder} & \textbf{Strategy} & \textbf{8-bit} & \textbf{4-bit} \\
+\midrule
+\multirow{3}{*}{ResNet18} & ImageNet & 95.46 & 54.49 \\
+ & US30K-SSL & 95.74 & 90.64 \\
+ & US30K-UNet & \textbf{95.80} & \textbf{91.45} \\
+\midrule
+\multirow{3}{*}{ResNet34} & ImageNet & 95.48 & 70.88 \\
+ & US30K-SSL & \textbf{95.77} & \textbf{93.08} \\
+ & US30K-UNet & \textbf{95.77} & 92.73 \\
+\midrule
+\multirow{3}{*}{MobileNetV2} & ImageNet & 95.14 & 56.40 \\
+ & US30K-SSL & 95.72 & 75.10 \\
+ & US30K-UNet & \textbf{95.84} & \textbf{75.49} \\
+\midrule
+\multirow{3}{*}{EfficientNet-B0} & ImageNet & \textbf{95.30} & 10.88 \\
+ & US30K-SSL & \textbf{95.30} & \textbf{77.64} \\
+ & US30K-UNet & 95.37 & 76.01 \\
+\bottomrule
+\end{tabular}
+\vspace{-2mm}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{dice_evolution_comparison.png}
+\caption{Validation Dice score evolution during training.}
+\label{fig:dice_evolution}
+\end{figure}
+
+\subsection{Qualitative Segmentation Analysis}
+\vspace{1mm}
+
+Figure~\ref{fig:qualitative} presents representative FP32 segmentation outputs comparing the three pretraining strategies on a challenging bladder image with acoustic shadows and low-contrast boundaries. US30K-UNet (middle) demonstrates improved boundary localization and reduced false positives compared to ImageNet initialization (left), while US30K-SSL (right) shows partial improvement but exhibits some over-segmentation in ambiguous regions. These qualitative results align with our quantitative findings that supervised ultrasound-domain pretraining provides superior feature learning for precise bladder boundary detection.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{comp1.png}
+\caption{Qualitative comparison on challenging cases. US30K-UNet (middle) shows superior boundary localization over ImageNet (left), while US30K-SSL (right) exhibits partial improvement but some over-segmentation. Colored overlays indicate prediction errors: magenta = false positive, blue = false negative. Yellow mask shows correct segmentation overlap.}
+\label{fig:qualitative}
+\end{figure}
+
+\section{Discussion}
+
+\textbf{Quantization robustness enables edge deployment:} Post-training 4-bit quantization (ResNet18: 6.89 MB) reveals the critical advantage of ultrasound-domain pretraining for portable device deployment. Both US30K-UNet and US30K-SSL models retain 75.10--93.08\% Dice across all four encoders, while ImageNet initialization fails catastrophically at 10.88--70.88\%. EfficientNet-B0 demonstrates the most dramatic contrast: ImageNet collapses to 10.88\% at 4-bit, while US30K-UNet maintains 76.01\% -- a 7.0 fold improvement that transforms an unusable model into a clinically viable one achieving target $<$10 MB footprint. This compression resilience directly enables bedside monitoring in emergency departments, intensive care units, and resource-limited healthcare settings where portable ultrasound devices have constrained computational resources. We hypothesize domain-aligned pretraining learns structured feature hierarchies resistant to weight discretization, whereas ImageNet's natural-image features are fragile under aggressive quantization.
+
+\textbf{Domain pretraining strategy:} Both ultrasound-domain pretraining approaches demonstrate advantages over ImageNet initialization on test set evaluation. SimSiam SSL improves Dice by 0.22 to 0.32\% for ResNet18, ResNet34, and MobileNetV2, while supervised pretraining achieves competitive performance across all encoders with MobileNetV2 reaching the highest Dice of 95.99\%. This progressive transfer from ImageNet to US30K to bladder enables learning ultrasound-specific features (speckle patterns, acoustic shadows, low-contrast boundaries) despite US30K lacking bladder images. The consistent test set performance suggests that both supervised and self-supervised domain pretraining provide robust features that generalize well. Our results validate that canonical U-Net without attention mechanisms meets clinical accuracy requirements under edge constraints, as pretraining compensates for architectural simplicity. For small-data medical segmentation requiring edge deployment, practitioners should prefer domain pretraining (either supervised or SSL) with efficient convolution-only architectures.
+
+\textbf{Limitations and future work:} Our dataset comprises single-center data with 486 images; multi-center validation, 3D volumetric acquisitions, and inter-observer variability analysis would strengthen generalizability. Predicted masks enable downstream volume estimation, but clinical validation against catheterized ground truth across physiological ranges (0--1000 mL) remains necessary before deployment. Future work includes QAT for further compression and hardware acceleration profiling on target devices
+
+\section{Conclusion}
+
+We tackle bladder ultrasound segmentation under two constraints: limited training data and edge deployment requirements. Our key finding is that domain-aligned pretraining on US30K breast/thyroid subsets dramatically improves quantization robustness: 4-bit models retain 75.10--93.08\% Dice across four encoders, compared to catastrophic 10.88--70.88\% collapse for ImageNet initialization, enabling deployment on portable devices. Both supervised and self-supervised US30K pretraining outperform ImageNet initialization, with MobileNetV2 achieving the highest FP32 Dice of 95.99\%. This dual benefit of enhanced accuracy and compression resilience demonstrates that domain-aligned pretraining is key for practical medical imaging edge deployment, with both supervised and SSL approaches providing strong quantization resilience and improved generalization.
+
+\section{Acknowledgments}
+This work was partially funded by the University of Texas at Dallas.
+
+\section{Ethics} This study used de-identified data from three sources: (1) open-source US30K database, (2) publicly available YouTube ultrasound videos accessed per Terms of Service for non-commercial research, and (3) imaging data from Baylor Research Institute provided under data-sharing agreement following their institutional ethical approval. All datasets were fully anonymized. The University of Texas at Dallas Institutional Review Board determined that additional ethical approval was not required for this retrospective analysis. All procedures followed the Declaration of Helsinki principles. The authors declare no conflicts of interest.
+
+\bibliographystyle{IEEEbib}
+\bibliography{refs}
+
+\end{document}

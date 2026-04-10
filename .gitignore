@@ -1,0 +1,22 @@
+# Presentation artifacts
+presentation_slides.md
+presentation-script.md
+slides-bladder-segmentation.html
+slide-images/
+slide-images.zip
+capture-slides.js
+
+# Node / Puppeteer
+node_modules/
+package.json
+package-lock.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db

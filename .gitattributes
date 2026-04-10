@@ -1,0 +1,2 @@
+bladder_data/images/*.png filter=lfs diff=lfs merge=lfs -text
+bladder_data/masks/*.png filter=lfs diff=lfs merge=lfs -text
